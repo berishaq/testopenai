@@ -285,16 +285,14 @@
   <div class="options-row">
     <div>
       <label>Kohëzgjatja</label>
-      <div class="chip-group">
-        <button class="chip active" data-group="duration" data-value="15" onclick="selectChip(this,'duration')">15s</button>
-        <button class="chip" data-group="duration" data-value="25" onclick="selectChip(this,'duration')">25s</button>
+      <div class="chip-group" id="durationChips">
+        <!-- Populated dynamically based on model -->
       </div>
     </div>
     <div>
       <label>Rezolucioni</label>
-      <div class="chip-group">
-        <button class="chip active" data-group="resolution" data-value="1280x720" onclick="selectChip(this,'resolution')">720p</button>
-        <button class="chip" data-group="resolution" data-value="1920x1080" onclick="selectChip(this,'resolution')">1080p</button>
+      <div class="chip-group" id="resolutionChips">
+        <!-- Populated dynamically based on model -->
       </div>
     </div>
     <div>
@@ -358,7 +356,7 @@
   // State
   let state = {
     model: 'sora-2',
-    duration: 15,
+    duration: 4,
     resolution: '1280x720',
     aspect: '16:9',
     status: 'idle',
@@ -367,6 +365,23 @@
   };
 
   const colors = { 'sora-2': '#00d4ff', 'sora-2-pro': '#ff3d71' };
+
+  // Model-specific allowed values
+  const modelDurations = {
+    'sora-2': [4, 8, 12],
+    'sora-2-pro': [10, 15, 25],
+  };
+  const modelResolutions = {
+    'sora-2': [
+      { value: '1280x720', label: '720p' },
+      { value: '720x1280', label: '720p Portrait' },
+    ],
+    'sora-2-pro': [
+      { value: '1280x720', label: '720p' },
+      { value: '1792x1024', label: '1792×1024' },
+      { value: '1024x1792', label: '1024×1792' },
+    ],
+  };
 
   // --- UI Helpers ---
   function $(id) { return document.getElementById(id); }
@@ -378,6 +393,38 @@
     else { inp.type = 'password'; btn.textContent = 'Shfaq'; }
   }
 
+  function renderDurationChips() {
+    const container = $('durationChips');
+    const durations = modelDurations[state.model];
+    container.innerHTML = '';
+    durations.forEach((d, i) => {
+      const btn = document.createElement('button');
+      btn.className = 'chip' + (i === 0 ? ' active' : '');
+      btn.dataset.group = 'duration';
+      btn.dataset.value = d;
+      btn.textContent = d + 's';
+      btn.onclick = function() { selectChip(this, 'duration'); };
+      container.appendChild(btn);
+    });
+    state.duration = durations[0];
+  }
+
+  function renderResolutionChips() {
+    const container = $('resolutionChips');
+    const resolutions = modelResolutions[state.model];
+    container.innerHTML = '';
+    resolutions.forEach((r, i) => {
+      const btn = document.createElement('button');
+      btn.className = 'chip' + (i === 0 ? ' active' : '');
+      btn.dataset.group = 'resolution';
+      btn.dataset.value = r.value;
+      btn.textContent = r.label;
+      btn.onclick = function() { selectChip(this, 'resolution'); };
+      container.appendChild(btn);
+    });
+    state.resolution = resolutions[0].value;
+  }
+
   function selectModel(id) {
     state.model = id;
     const c = colors[id];
@@ -386,6 +433,8 @@
     });
     $('card-' + id).classList.add(id === 'sora-2' ? 'active-sora2' : 'active-pro');
     document.documentElement.style.setProperty('--accent', c);
+    renderDurationChips();
+    renderResolutionChips();
     updateCost();
   }
 
@@ -400,9 +449,11 @@
   }
 
   function updateCost() {
-    const rate = state.model === 'sora-2-pro' ? 0.5 : 0.1;
-    const resMult = state.resolution === '1920x1080' ? 1.5 : 1;
-    const cost = (rate * state.duration * resMult).toFixed(2);
+    const rate = state.model === 'sora-2-pro' ? 0.3 : 0.1;
+    // Pro higher res costs more
+    const isHighRes = state.resolution === '1792x1024' || state.resolution === '1024x1792';
+    const actualRate = (state.model === 'sora-2-pro' && isHighRes) ? 0.5 : rate;
+    const cost = (actualRate * state.duration).toFixed(2);
     $('costValue').textContent = '$' + cost;
   }
 
@@ -413,7 +464,7 @@
     $('console').classList.add('visible');
     const line = document.createElement('div');
     line.className = 'log-line';
-    line.innerHTML = `<span class="log-time">${t}</span><span class="log-${type}">${msg}</span>`;
+    line.innerHTML = '<span class="log-time">' + t + '</span><span class="log-' + type + '">' + msg + '</span>';
     body.appendChild(line);
     line.scrollIntoView({ behavior: 'smooth' });
   }
@@ -451,16 +502,16 @@
     state.status = 'generating';
 
     clearLogs();
-    addLog(`Model: ${state.model} | ${state.duration}s | ${state.resolution} | ${state.aspect}`);
-    addLog(`Prompt: "${prompt.substring(0, 80)}${prompt.length > 80 ? '...' : ''}""`);
+    addLog('Model: ' + state.model + ' | ' + state.duration + 's | ' + state.resolution + ' | ' + state.aspect);
+    addLog('Prompt: "' + prompt.substring(0, 80) + (prompt.length > 80 ? '...' : '') + '"');
     addLog('Duke dërguar kërkesën te OpenAI...', 'sending');
 
-    // Compute size based on aspect
-    let size;
+    // Determine size — handle aspect override
+    let size = state.resolution;
     if (state.aspect === '9:16') {
-      size = state.resolution === '1920x1080' ? '1080x1920' : '720x1280';
-    } else {
-      size = state.resolution;
+      // Flip width x height
+      const parts = state.resolution.split('x');
+      size = parts[1] + 'x' + parts[0];
     }
 
     try {
@@ -468,37 +519,37 @@
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`,
+          'Authorization': 'Bearer ' + apiKey,
         },
         body: JSON.stringify({
           model: state.model,
           prompt: prompt,
           size: size,
-          seconds: state.duration,
+          seconds: String(state.duration),  // MUST be string!
         }),
       });
 
       const data = await res.json();
 
       if (!res.ok) {
-        const errMsg = data?.error?.message || `HTTP ${res.status}`;
-        addLog(`Gabim: ${errMsg}`, 'error');
+        const errMsg = data?.error?.message || ('HTTP ' + res.status);
+        addLog('Gabim: ' + errMsg, 'error');
         showError(errMsg);
         resetBtn();
         return;
       }
 
       state.videoId = data.id;
-      addLog(`Video job krijuar: ${data.id}`, 'success');
-      addLog('Duke pritur gjenerimin...', 'polling');
+      addLog('Video job krijuar: ' + data.id, 'success');
+      addLog('Duke pritur gjenerimin (mund te zgjas disa minuta)...', 'polling');
       btn.textContent = 'Duke gjeneruar... 0%';
       state.status = 'polling';
 
-      // Poll
-      state.pollInterval = setInterval(() => pollStatus(apiKey), 10000);
+      // Poll every 10 seconds
+      state.pollInterval = setInterval(function() { pollStatus(apiKey); }, 10000);
 
     } catch (err) {
-      addLog(`Gabim rrjeti: ${err.message}`, 'error');
+      addLog('Gabim rrjeti: ' + err.message, 'error');
       showError(err.message);
       resetBtn();
     }
@@ -506,13 +557,13 @@
 
   async function pollStatus(apiKey) {
     try {
-      const res = await fetch(`https://api.openai.com/v1/videos/${state.videoId}`, {
-        headers: { 'Authorization': `Bearer ${apiKey}` },
+      const res = await fetch('https://api.openai.com/v1/videos/' + state.videoId, {
+        headers: { 'Authorization': 'Bearer ' + apiKey },
       });
       const data = await res.json();
       const prog = data.progress || 0;
       $('progressFill').style.width = prog + '%';
-      $('genBtn').textContent = `Duke gjeneruar... ${prog}%`;
+      $('genBtn').textContent = 'Duke gjeneruar... ' + prog + '%';
 
       if (data.status === 'completed') {
         clearInterval(state.pollInterval);
@@ -521,8 +572,8 @@
         addLog('Duke shkarkuar videon...', 'sending');
 
         try {
-          const dlRes = await fetch(`https://api.openai.com/v1/videos/${state.videoId}/content`, {
-            headers: { 'Authorization': `Bearer ${apiKey}` },
+          const dlRes = await fetch('https://api.openai.com/v1/videos/' + state.videoId + '/content', {
+            headers: { 'Authorization': 'Bearer ' + apiKey },
           });
 
           if (dlRes.ok) {
@@ -532,7 +583,6 @@
               const url = URL.createObjectURL(blob);
               showVideo(url);
             } else {
-              // Try JSON with url field
               const dlData = await dlRes.json();
               if (dlData?.url) {
                 showVideo(dlData.url);
@@ -542,11 +592,11 @@
               }
             }
           } else {
-            addLog(`Gabim shkarkimi: HTTP ${dlRes.status}`, 'error');
+            addLog('Gabim shkarkimi: HTTP ' + dlRes.status, 'error');
             showError('Gabim gjatë shkarkimit të videos');
           }
         } catch (dlErr) {
-          addLog(`Gabim: ${dlErr.message}`, 'error');
+          addLog('Gabim: ' + dlErr.message, 'error');
           showError(dlErr.message);
         }
         resetBtn();
@@ -554,15 +604,15 @@
       } else if (data.status === 'failed') {
         clearInterval(state.pollInterval);
         const msg = data.error?.message || 'Video generation failed';
-        addLog(`Dështoi: ${msg}`, 'error');
+        addLog('Dështoi: ' + msg, 'error');
         showError(msg);
         resetBtn();
 
       } else {
-        addLog(`Status: ${data.status} | Progress: ${prog}%`, 'polling');
+        addLog('Status: ' + data.status + ' | Progress: ' + prog + '%', 'polling');
       }
     } catch (err) {
-      addLog(`Poll gabim: ${err.message}`, 'error');
+      addLog('Poll gabim: ' + err.message, 'error');
     }
   }
 
@@ -570,7 +620,7 @@
     const player = $('videoPlayer');
     player.src = url;
     $('dlBtn').href = url;
-    $('dlBtn').download = `sora2-${state.model}-${Date.now()}.mp4`;
+    $('dlBtn').download = 'sora2-' + state.model + '-' + Date.now() + '.mp4';
     $('videoContainer').classList.add('visible');
     addLog('Video e gatshme për shikim!', 'success');
     state.status = 'completed';
@@ -585,6 +635,8 @@
   }
 
   // Init
+  renderDurationChips();
+  renderResolutionChips();
   updateCost();
 </script>
 
