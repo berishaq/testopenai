@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sora 2 Video API Tester</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+    :root {
+      --accent: #00d4ff;
+      --bg: #0a0a0f;
+      --surface: #111118;
+      --border: #1e1e2e;
+      --text: #e0e0e8;
+      --muted: #555;
+      --dim: #333;
+    }
+
+    body {
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'JetBrains Mono', 'Fira Code', monospace;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    .glow-tl {
+      position: fixed; top: -30%; left: -10%; width: 60%; height: 60%;
+      background: radial-gradient(ellipse, rgba(0,212,255,0.03) 0%, transparent 70%);
+      pointer-events: none; transition: all 1.5s ease;
+    }
+    .glow-br {
+      position: fixed; bottom: -20%; right: -10%; width: 50%; height: 50%;
+      background: radial-gradient(ellipse, rgba(0,212,255,0.02) 0%, transparent 70%);
+      pointer-events: none; transition: all 1.5s ease;
+    }
+
+    .container {
+      max-width: 860px; margin: 0 auto; padding: 32px 20px;
+      position: relative; z-index: 1;
+    }
+
+    /* Header */
+    .badge {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: rgba(0,212,255,0.07); border: 1px solid rgba(0,212,255,0.19);
+      border-radius: 8px; padding: 8px 16px; margin-bottom: 16px;
+      font-size: 11px; letter-spacing: 2px; text-transform: uppercase;
+      color: var(--accent); transition: all 0.5s ease;
+    }
+    .badge-dot {
+      width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+    .badge-dot.pulsing { animation: pulse 1.5s infinite; }
+
+    h1 {
+      font-size: 28px; font-weight: 700; margin: 8px 0 4px;
+      font-family: 'Syne', sans-serif;
+      background: linear-gradient(135deg, #fff 40%, var(--accent));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      letter-spacing: -0.5px;
+    }
+    .subtitle { font-size: 12px; color: #666; }
+    .header { margin-bottom: 40px; text-align: center; }
+
+    /* Labels */
+    label {
+      display: block; font-size: 10px; letter-spacing: 2px;
+      text-transform: uppercase; color: #444; margin-bottom: 8px;
+    }
+
+    /* Inputs */
+    input[type="text"], input[type="password"], textarea {
+      width: 100%; background: var(--surface); border: 1.5px solid var(--border);
+      border-radius: 8px; padding: 12px 14px; color: var(--text);
+      font-size: 13px; font-family: 'JetBrains Mono', monospace;
+      transition: all 0.3s ease; outline: none;
+    }
+    input:focus, textarea:focus {
+      border-color: rgba(0,212,255,0.3);
+      box-shadow: 0 0 0 2px rgba(0,212,255,0.08);
+    }
+    textarea { resize: vertical; min-height: 100px; line-height: 1.6; }
+
+    .api-key-wrap { position: relative; margin-bottom: 24px; }
+    .api-key-wrap input { padding-right: 80px; }
+    .toggle-key {
+      position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+      background: #1a1a2e; border: 1px solid #2a2a3e; border-radius: 4px;
+      color: #888; font-size: 10px; padding: 4px 10px; cursor: pointer;
+      letter-spacing: 1px; text-transform: uppercase; font-family: inherit;
+    }
+
+    /* Model cards */
+    .models { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 24px; }
+    .model-card {
+      background: var(--surface); border: 1.5px solid var(--border);
+      border-radius: 10px; padding: 16px 18px; cursor: pointer;
+      text-align: left; transition: all 0.3s ease;
+    }
+    .model-card:hover { filter: brightness(1.15); }
+    .model-card.active-sora2 {
+      background: rgba(0,212,255,0.06); border-color: #00d4ff;
+      box-shadow: 0 0 20px rgba(0,212,255,0.08);
+    }
+    .model-card.active-pro {
+      background: rgba(255,61,113,0.06); border-color: #ff3d71;
+      box-shadow: 0 0 20px rgba(255,61,113,0.08);
+    }
+    .model-name {
+      font-size: 15px; font-weight: 700; font-family: 'Syne', sans-serif;
+      margin-bottom: 4px; transition: color 0.3s; color: #888;
+    }
+    .model-card.active-sora2 .model-name { color: #00d4ff; }
+    .model-card.active-pro .model-name { color: #ff3d71; }
+    .model-desc { font-size: 11px; color: var(--muted); letter-spacing: 0.5px; }
+
+    /* Options row */
+    .options-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 24px; }
+    .chip-group { display: flex; gap: 8px; }
+    .chip {
+      flex: 1; background: var(--surface); border: 1.5px solid var(--border);
+      border-radius: 8px; padding: 10px 8px; cursor: pointer;
+      font-size: 12px; font-weight: 600; font-family: 'JetBrains Mono', monospace;
+      transition: all 0.3s ease; letter-spacing: 0.5px; color: #666;
+      text-align: center;
+    }
+    .chip:hover { filter: brightness(1.15); }
+    .chip.active {
+      background: rgba(0,212,255,0.08); border-color: var(--accent); color: var(--accent);
+    }
+
+    /* Generate row */
+    .gen-row { display: flex; align-items: center; gap: 16px; margin-bottom: 32px; }
+    .gen-btn {
+      flex: 1; border: none; border-radius: 10px; padding: 14px 24px;
+      font-size: 13px; font-weight: 700; font-family: 'JetBrains Mono', monospace;
+      letter-spacing: 1px; text-transform: uppercase; cursor: pointer;
+      transition: all 0.3s ease;
+      background: linear-gradient(135deg, var(--accent), rgba(0,212,255,0.8));
+      color: #000; box-shadow: 0 4px 24px rgba(0,212,255,0.2);
+    }
+    .gen-btn:hover:not(:disabled) { filter: brightness(1.15); }
+    .gen-btn:disabled {
+      background: #1a1a2e; color: #555; cursor: not-allowed; box-shadow: none;
+    }
+    .cost-box {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 18px; text-align: center; min-width: 100px;
+    }
+    .cost-label { font-size: 9px; color: var(--muted); letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 2px; }
+    .cost-value { font-size: 18px; font-weight: 700; color: var(--accent); }
+
+    /* Progress */
+    .progress-track {
+      margin-bottom: 24px; background: var(--surface); border-radius: 6px;
+      height: 4px; overflow: hidden; display: none;
+    }
+    .progress-track.visible { display: block; }
+    .progress-fill {
+      height: 100%; border-radius: 6px; transition: width 0.8s ease;
+      background: linear-gradient(90deg, var(--accent), rgba(0,212,255,0.5));
+      box-shadow: 0 0 12px rgba(0,212,255,0.3);
+    }
+
+    /* Error */
+    .error-box {
+      background: #1a0a0e; border: 1px solid rgba(255,61,113,0.25);
+      border-radius: 8px; padding: 12px 16px; margin-bottom: 24px;
+      font-size: 12px; color: #ff6b8a; line-height: 1.5; display: none;
+    }
+    .error-box.visible { display: block; }
+    .error-box b { margin-right: 8px; }
+
+    /* Video player */
+    .video-container {
+      margin-bottom: 24px; background: var(--surface);
+      border: 1px solid rgba(0,212,255,0.19); border-radius: 12px;
+      overflow: hidden; box-shadow: 0 8px 40px rgba(0,212,255,0.06);
+      display: none;
+    }
+    .video-container.visible { display: block; }
+    .video-header {
+      padding: 10px 16px; border-bottom: 1px solid rgba(0,212,255,0.08);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .video-label { font-size: 11px; color: var(--accent); letter-spacing: 1px; }
+    .dl-btn {
+      font-size: 10px; color: #888; text-decoration: none;
+      background: #1a1a2e; padding: 4px 12px; border-radius: 4px;
+      border: 1px solid #2a2a3e; letter-spacing: 1px;
+      font-family: inherit;
+    }
+    .video-container video { width: 100%; display: block; background: #000; }
+
+    /* Console */
+    .console {
+      background: #08080d; border: 1px solid #1a1a25;
+      border-radius: 10px; overflow: hidden; display: none;
+    }
+    .console.visible { display: block; }
+    .console-header {
+      padding: 8px 14px; background: #0d0d15; border-bottom: 1px solid #1a1a25;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .console-title { font-size: 10px; color: #444; letter-spacing: 2px; text-transform: uppercase; }
+    .console-clear {
+      background: none; border: none; color: #333; font-size: 10px;
+      cursor: pointer; letter-spacing: 1px; font-family: inherit;
+    }
+    .console-body { max-height: 200px; overflow-y: auto; padding: 8px 14px; }
+    .log-line { font-size: 11px; line-height: 1.8; display: flex; gap: 10px; }
+    .log-time { color: #333; flex-shrink: 0; }
+    .log-info { color: #555; }
+    .log-error { color: #ff5577; }
+    .log-success { color: #44dd88; }
+    .log-sending { color: #ffaa33; }
+    .log-polling { color: #8888cc; }
+
+    /* Footer */
+    .footer {
+      margin-top: 32px; padding: 16px 0; border-top: 1px solid var(--surface);
+      display: flex; justify-content: space-between; font-size: 10px; color: var(--dim);
+    }
+
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+    @keyframes shimmer { 0%{opacity:0.6} 50%{opacity:1} 100%{opacity:0.6} }
+
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #222; border-radius: 4px; }
+
+    @media (max-width: 640px) {
+      .options-row { grid-template-columns: 1fr; }
+      .models { grid-template-columns: 1fr; }
+      h1 { font-size: 22px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="glow-tl" id="glowTL"></div>
+<div class="glow-br" id="glowBR"></div>
+
+<div class="container">
+  <!-- Header -->
+  <div class="header">
+    <div class="badge">
+      <span class="badge-dot" id="badgeDot"></span>
+      Sora 2 Video API Tester
+    </div>
+    <h1>Video Generation Testbed</h1>
+    <p class="subtitle">Testuese direkte e OpenAI Sora 2 API · POST /v1/videos</p>
+  </div>
+
+  <!-- API Key -->
+  <div>
+    <label>OpenAI API Key</label>
+    <div class="api-key-wrap">
+      <input type="password" id="apiKey" placeholder="sk-...">
+      <button class="toggle-key" id="toggleKey" onclick="toggleKeyVisibility()">Shfaq</button>
+    </div>
+  </div>
+
+  <!-- Model Selection -->
+  <div>
+    <label>Modeli</label>
+    <div class="models">
+      <div class="model-card active-sora2" id="card-sora-2" onclick="selectModel('sora-2')">
+        <div class="model-name">Sora 2</div>
+        <div class="model-desc">Fast · Flexible · Iteration</div>
+      </div>
+      <div class="model-card" id="card-sora-2-pro" onclick="selectModel('sora-2-pro')">
+        <div class="model-name">Sora 2 Pro</div>
+        <div class="model-desc">Cinematic · High Fidelity</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Options -->
+  <div class="options-row">
+    <div>
+      <label>Kohëzgjatja</label>
+      <div class="chip-group">
+        <button class="chip active" data-group="duration" data-value="15" onclick="selectChip(this,'duration')">15s</button>
+        <button class="chip" data-group="duration" data-value="25" onclick="selectChip(this,'duration')">25s</button>
+      </div>
+    </div>
+    <div>
+      <label>Rezolucioni</label>
+      <div class="chip-group">
+        <button class="chip active" data-group="resolution" data-value="1280x720" onclick="selectChip(this,'resolution')">720p</button>
+        <button class="chip" data-group="resolution" data-value="1920x1080" onclick="selectChip(this,'resolution')">1080p</button>
+      </div>
+    </div>
+    <div>
+      <label>Aspekti</label>
+      <div class="chip-group">
+        <button class="chip active" data-group="aspect" data-value="16:9" onclick="selectChip(this,'aspect')">16:9</button>
+        <button class="chip" data-group="aspect" data-value="9:16" onclick="selectChip(this,'aspect')">9:16</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Prompt -->
+  <div style="margin-bottom:24px">
+    <label>Prompt</label>
+    <textarea id="prompt" placeholder="Përshkruaj skenën: këndi i kamerës, subjekti, lëvizjet, drita, stili..." rows="4"></textarea>
+  </div>
+
+  <!-- Generate + Cost -->
+  <div class="gen-row">
+    <button class="gen-btn" id="genBtn" onclick="generateVideo()">Gjenero Video</button>
+    <div class="cost-box">
+      <div class="cost-label">Kosto Est.</div>
+      <div class="cost-value" id="costValue">$1.50</div>
+    </div>
+  </div>
+
+  <!-- Progress -->
+  <div class="progress-track" id="progressTrack">
+    <div class="progress-fill" id="progressFill" style="width:0%"></div>
+  </div>
+
+  <!-- Error -->
+  <div class="error-box" id="errorBox"><b>GABIM:</b><span id="errorMsg"></span></div>
+
+  <!-- Video Player -->
+  <div class="video-container" id="videoContainer">
+    <div class="video-header">
+      <span class="video-label">▶ VIDEO E GJENERUAR</span>
+      <a class="dl-btn" id="dlBtn" href="#" download="sora2-video.mp4">SHKARKO MP4</a>
+    </div>
+    <video id="videoPlayer" controls autoplay></video>
+  </div>
+
+  <!-- Console -->
+  <div class="console" id="console">
+    <div class="console-header">
+      <span class="console-title">Console</span>
+      <button class="console-clear" onclick="clearLogs()">PASTRO</button>
+    </div>
+    <div class="console-body" id="consoleBody"></div>
+  </div>
+
+  <!-- Footer -->
+  <div class="footer">
+    <span>OpenAI Videos API · POST /v1/videos</span>
+    <span>Poll interval: 10s · Direct browser calls</span>
+  </div>
+</div>
+
+<script>
+  // State
+  let state = {
+    model: 'sora-2',
+    duration: 15,
+    resolution: '1280x720',
+    aspect: '16:9',
+    status: 'idle',
+    pollInterval: null,
+    videoId: null,
+  };
+
+  const colors = { 'sora-2': '#00d4ff', 'sora-2-pro': '#ff3d71' };
+
+  // --- UI Helpers ---
+  function $(id) { return document.getElementById(id); }
+
+  function toggleKeyVisibility() {
+    const inp = $('apiKey');
+    const btn = $('toggleKey');
+    if (inp.type === 'password') { inp.type = 'text'; btn.textContent = 'Fsheh'; }
+    else { inp.type = 'password'; btn.textContent = 'Shfaq'; }
+  }
+
+  function selectModel(id) {
+    state.model = id;
+    const c = colors[id];
+    document.querySelectorAll('.model-card').forEach(el => {
+      el.className = 'model-card';
+    });
+    $('card-' + id).classList.add(id === 'sora-2' ? 'active-sora2' : 'active-pro');
+    document.documentElement.style.setProperty('--accent', c);
+    updateCost();
+  }
+
+  function selectChip(el, group) {
+    el.parentElement.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    const val = el.dataset.value;
+    if (group === 'duration') state.duration = parseInt(val);
+    else if (group === 'resolution') state.resolution = val;
+    else if (group === 'aspect') state.aspect = val;
+    updateCost();
+  }
+
+  function updateCost() {
+    const rate = state.model === 'sora-2-pro' ? 0.5 : 0.1;
+    const resMult = state.resolution === '1920x1080' ? 1.5 : 1;
+    const cost = (rate * state.duration * resMult).toFixed(2);
+    $('costValue').textContent = '$' + cost;
+  }
+
+  // --- Logging ---
+  function addLog(msg, type = 'info') {
+    const t = new Date().toLocaleTimeString('en-US', { hour12: false });
+    const body = $('consoleBody');
+    $('console').classList.add('visible');
+    const line = document.createElement('div');
+    line.className = 'log-line';
+    line.innerHTML = `<span class="log-time">${t}</span><span class="log-${type}">${msg}</span>`;
+    body.appendChild(line);
+    line.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function clearLogs() {
+    $('consoleBody').innerHTML = '';
+    $('console').classList.remove('visible');
+  }
+
+  function showError(msg) {
+    $('errorMsg').textContent = msg;
+    $('errorBox').classList.add('visible');
+  }
+  function hideError() { $('errorBox').classList.remove('visible'); }
+
+  // --- Generation ---
+  async function generateVideo() {
+    const apiKey = $('apiKey').value.trim();
+    const prompt = $('prompt').value.trim();
+
+    if (!apiKey) { showError('Vendos API key-in e OpenAI'); return; }
+    if (!prompt) { showError('Shkruaj një prompt për videon'); return; }
+
+    // Reset
+    hideError();
+    $('videoContainer').classList.remove('visible');
+    $('progressTrack').classList.add('visible');
+    $('progressFill').style.width = '10%';
+    $('badgeDot').classList.add('pulsing');
+    if (state.pollInterval) clearInterval(state.pollInterval);
+
+    const btn = $('genBtn');
+    btn.disabled = true;
+    btn.textContent = 'Duke dërguar...';
+    state.status = 'generating';
+
+    clearLogs();
+    addLog(`Model: ${state.model} | ${state.duration}s | ${state.resolution} | ${state.aspect}`);
+    addLog(`Prompt: "${prompt.substring(0, 80)}${prompt.length > 80 ? '...' : ''}""`);
+    addLog('Duke dërguar kërkesën te OpenAI...', 'sending');
+
+    // Compute size based on aspect
+    let size;
+    if (state.aspect === '9:16') {
+      size = state.resolution === '1920x1080' ? '1080x1920' : '720x1280';
+    } else {
+      size = state.resolution;
+    }
+
+    try {
+      const res = await fetch('https://api.openai.com/v1/videos', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: state.model,
+          prompt: prompt,
+          size: size,
+          seconds: state.duration,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        const errMsg = data?.error?.message || `HTTP ${res.status}`;
+        addLog(`Gabim: ${errMsg}`, 'error');
+        showError(errMsg);
+        resetBtn();
+        return;
+      }
+
+      state.videoId = data.id;
+      addLog(`Video job krijuar: ${data.id}`, 'success');
+      addLog('Duke pritur gjenerimin...', 'polling');
+      btn.textContent = 'Duke gjeneruar... 0%';
+      state.status = 'polling';
+
+      // Poll
+      state.pollInterval = setInterval(() => pollStatus(apiKey), 10000);
+
+    } catch (err) {
+      addLog(`Gabim rrjeti: ${err.message}`, 'error');
+      showError(err.message);
+      resetBtn();
+    }
+  }
+
+  async function pollStatus(apiKey) {
+    try {
+      const res = await fetch(`https://api.openai.com/v1/videos/${state.videoId}`, {
+        headers: { 'Authorization': `Bearer ${apiKey}` },
+      });
+      const data = await res.json();
+      const prog = data.progress || 0;
+      $('progressFill').style.width = prog + '%';
+      $('genBtn').textContent = `Duke gjeneruar... ${prog}%`;
+
+      if (data.status === 'completed') {
+        clearInterval(state.pollInterval);
+        addLog('Video e përfunduar! 100%', 'success');
+        $('progressFill').style.width = '100%';
+        addLog('Duke shkarkuar videon...', 'sending');
+
+        try {
+          const dlRes = await fetch(`https://api.openai.com/v1/videos/${state.videoId}/content`, {
+            headers: { 'Authorization': `Bearer ${apiKey}` },
+          });
+
+          if (dlRes.ok) {
+            const contentType = dlRes.headers.get('content-type') || '';
+            if (contentType.includes('video') || contentType.includes('octet-stream')) {
+              const blob = await dlRes.blob();
+              const url = URL.createObjectURL(blob);
+              showVideo(url);
+            } else {
+              // Try JSON with url field
+              const dlData = await dlRes.json();
+              if (dlData?.url) {
+                showVideo(dlData.url);
+              } else {
+                addLog('Format i papritur i përgjigjes', 'error');
+                showError('Nuk u arrit të shkarkohet videoja');
+              }
+            }
+          } else {
+            addLog(`Gabim shkarkimi: HTTP ${dlRes.status}`, 'error');
+            showError('Gabim gjatë shkarkimit të videos');
+          }
+        } catch (dlErr) {
+          addLog(`Gabim: ${dlErr.message}`, 'error');
+          showError(dlErr.message);
+        }
+        resetBtn();
+
+      } else if (data.status === 'failed') {
+        clearInterval(state.pollInterval);
+        const msg = data.error?.message || 'Video generation failed';
+        addLog(`Dështoi: ${msg}`, 'error');
+        showError(msg);
+        resetBtn();
+
+      } else {
+        addLog(`Status: ${data.status} | Progress: ${prog}%`, 'polling');
+      }
+    } catch (err) {
+      addLog(`Poll gabim: ${err.message}`, 'error');
+    }
+  }
+
+  function showVideo(url) {
+    const player = $('videoPlayer');
+    player.src = url;
+    $('dlBtn').href = url;
+    $('dlBtn').download = `sora2-${state.model}-${Date.now()}.mp4`;
+    $('videoContainer').classList.add('visible');
+    addLog('Video e gatshme për shikim!', 'success');
+    state.status = 'completed';
+  }
+
+  function resetBtn() {
+    const btn = $('genBtn');
+    btn.disabled = false;
+    btn.textContent = 'Gjenero Video';
+    $('badgeDot').classList.remove('pulsing');
+    state.status = 'idle';
+  }
+
+  // Init
+  updateCost();
+</script>
+
+</body>
+</html>
